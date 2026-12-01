@@ -34,7 +34,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       targets: ${{ steps.set_env.outputs.targets }}
-      targets_subtargets: ${{ steps.set_env.outputs.targets_subtargets }}
       tag: ${{ steps.set_env.outputs.tag }}
       tag_number: ${{ steps.set_env.outputs.tag_number }}
       branch: ${{ steps.set_env.outputs.branch }}
@@ -107,11 +106,11 @@ jobs:
     strategy:
        fail-fast: false
        matrix:
-         include: ${{fromJson(needs.setup.outputs.targets_subtargets)}}
+         include: ${{fromJson(needs.setup.outputs.targets)}}
     container:
       image: ${{ inputs.container }}:${{ needs.setup.outputs.branch != 'main' && needs.setup.outputs.branch || 'latest' }}
       volumes:
-        - openwrt-share:/data/
+        - openwrt-archive:/data/
       options: --user root --privileged --pid=host
     steps:
       - uses: actions/checkout@v7
@@ -140,35 +139,6 @@ jobs:
 
       - name: Fix permission
         run: chown -R buildbot:buildbot /builder
-
-      - name: Prepare prebuilt tools
-        shell: su buildbot -c "bash {0}"
-        working-directory: /builder
-        run: |
-          mkdir -p staging_dir build_dir
-          rm -rf staging_dir/host build_dir/host
-          ln -snf /prebuilt_tools/staging_dir/host staging_dir/host
-          ln -snf /prebuilt_tools/build_dir/host build_dir/host
-
-          ./scripts/ext-tools.sh --refresh
-          ls -al staging_dir build_dir
-
-      - name: Modify feeds.conf.default
-        shell: su buildbot -c "bash {0}"
-        working-directory: /builder
-        run: |
-          cat feeds.conf.default
-          [ -f "feeds.conf.default.bak" ] || cp -rv feeds.conf.default feeds.conf.default.bak
-          sed -e 's|https://git.openwrt.org/\(.*\)/|${{ inputs.origin }}/openwrt/|g' \
-              -e 's|https://github.com/openwrt/|${{ inputs.origin }}/openwrt/|g' feeds.conf.default.bak > feeds.conf.default
-          cat feeds.conf.default
-
-      - name: Update & Install feeds
-        shell: su buildbot -c "bash {0}"
-        working-directory: /builder
-        run: |
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
 
       - name: Prepare target
         shell: su buildbot -c "bash {0}"
@@ -223,6 +193,35 @@ jobs:
           apply_device_patch target/linux/
 
           git status
+
+      - name: Prepare prebuilt tools
+        shell: su buildbot -c "bash {0}"
+        working-directory: /builder
+        run: |
+          mkdir -p staging_dir build_dir
+          rm -rf staging_dir/host build_dir/host
+          ln -snf /prebuilt_tools/staging_dir/host staging_dir/host
+          ln -snf /prebuilt_tools/build_dir/host build_dir/host
+
+          ./scripts/ext-tools.sh --refresh
+          ls -al staging_dir build_dir
+
+      - name: Modify feeds.conf.default
+        shell: su buildbot -c "bash {0}"
+        working-directory: /builder
+        run: |
+          cat feeds.conf.default
+          [ -f "feeds.conf.default.bak" ] || cp -rv feeds.conf.default feeds.conf.default.bak
+          sed -e 's|https://git.openwrt.org/\(.*\)/|${{ inputs.origin }}/openwrt/|g' \
+              -e 's|https://github.com/openwrt/|${{ inputs.origin }}/openwrt/|g' feeds.conf.default.bak > feeds.conf.default
+          cat feeds.conf.default
+
+      - name: Update & Install feeds
+        shell: su buildbot -c "bash {0}"
+        working-directory: /builder
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
 
       - name: Prepare prebuilt toolchain
         shell: su buildbot -c "bash {0}"
