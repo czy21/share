@@ -9,9 +9,6 @@ on:
         type: string
       targets:
         type: string
-      custom: 
-        type: boolean
-        default: false
 
 jobs:
   setup:
@@ -19,7 +16,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       targets: ${{ steps.set_env.outputs.targets }}
-      targets_subtargets: ${{ steps.set_env.outputs.targets_subtargets }}
       tag: ${{ steps.set_env.outputs.tag }}
       tag_number: ${{ steps.set_env.outputs.tag_number }}
       branch: ${{ steps.set_env.outputs.branch }}
@@ -95,20 +91,20 @@ jobs:
             TARGETS="-t $TARGETS"
           fi
           wget https://downloads.openwrt.org/${artifact_release_rel}/.targets.json -O .targets.json
-          python3 -B .github/workflows/scripts/openwrt-get_targets.py ${{ inputs.custom && '-o target' || '' }} $TARGETS | while read v;do echo "$v" >> "$GITHUB_OUTPUT"; done
+          python3 -B .github/workflows/scripts/openwrt-get_targets.py $TARGETS | while read v;do echo "$v" >> "$GITHUB_OUTPUT"; done
 
   build:
-    name: Build ${{ matrix.target }}/${{ matrix.subtarget }}
+    name: Build ${{ matrix.target }}/${{ matrix.subtarget }}${{ matrix.origin == 'target' && format('({0})', 'custom') || '' }}
     needs: setup
     runs-on: self-hosted
     strategy:
        fail-fast: false
        matrix:
-         include: ${{fromJson(needs.setup.outputs.targets_subtargets)}}
+         include: ${{fromJson(needs.setup.outputs.targets)}}
     container:
       image: openwrt/imagebuilder:x86-64-${{ needs.setup.outputs.branch }}
       volumes:
-        - openwrt-share:/data/
+        - openwrt-archive:/data/
       options: --user root --privileged --pid=host
     steps:
       - uses: actions/checkout@v7
@@ -130,7 +126,7 @@ jobs:
         working-directory: /builder
         shell: su buildbot -c "bash {0}"
         env: 
-          UPSTREAM_URL: ${{ inputs.custom && 'https://openwrt-download.czy21.com' || inputs.mirror }}
+          UPSTREAM_URL: ${{ matrix.origin == 'target' && 'https://openwrt-download.czy21.com' || inputs.mirror }}
           VERSION_PATH: ${{needs.setup.outputs.artifact_release_rel}}
           TARGET: ${{ matrix.target }}/${{ matrix.subtarget }}
         run: |
@@ -139,16 +135,12 @@ jobs:
           mkdir -p ${{ needs.setup.outputs.download_release_dir }}/targets bin
           ln -snf ${{ needs.setup.outputs.download_release_dir }}/targets bin/targets
 
-          tag=${{ needs.setup.outputs.tag }}
-
           sed -i -e '/^wget.*sha256sums.asc/d' -e '/^gpg.*/d' -e '/^sha256sum -c.*/d' setup.sh && ./setup.sh
 
           id;pwd;ls -al
           export PATH=$(pwd)/staging_dir/host/bin:$PATH
           
-          if [ "$tag" = "main" ];then
-            echo
-          else
+          if [ "$VERSION_PATH" != "snapshots" ];then
             (cd ${{ needs.setup.outputs.download_release_dir }};ln -snf ../$(basename ${{ needs.setup.outputs.artifact_package_rel }}) packages)
           fi
 
@@ -212,12 +204,10 @@ jobs:
 
       - name: Generate image
         shell: su buildbot -c "bash {0}"
-        if: ${{ matrix.generate }}
-        run: python3 -B .github/workflows/scripts/openwrt-gen_image.py --openwrt-dir /builder --config config --target ${{ matrix.target }}/${{ matrix.subtarget }} ${{ inputs.custom && '--custom' || '' }}
+        run: python3 -B .github/workflows/scripts/openwrt-gen_image.py --openwrt-dir /builder --config config --target ${{ matrix.target }}/${{ matrix.subtarget }} ${{ matrix.origin == 'target' && '--custom' || '' }}
 
       - name: Generate version
         shell: su buildbot -c "bash {0}"
-        if: always()
         run: |
           wget https://downloads.openwrt.org/index.html -O ${{ needs.setup.outputs.download_dir }}/index.html
 

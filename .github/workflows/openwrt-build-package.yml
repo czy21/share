@@ -61,7 +61,7 @@ jobs:
           echo "download_package_dir=${download_package_dir}" >> "$GITHUB_OUTPUT"
 
           wget https://downloads.openwrt.org/${artifact_release_rel}/.targets.json -O .targets.json
-          python3 -B .github/workflows/scripts/openwrt-get_targets.py -t all | while read v;do echo "$v" >> "$GITHUB_OUTPUT"; done
+          python3 -B .github/workflows/scripts/openwrt-get_targets.py | while read v;do echo "$v" >> "$GITHUB_OUTPUT"; done
   
   build:
     name: Build ${{ matrix.arch }}
@@ -173,7 +173,7 @@ jobs:
     container:
       image: openwrt/sdk:x86-64-main
       volumes:
-        - openwrt-share:/data/
+        - openwrt-archive:/data/
       options: --user root --privileged --pull always
     steps:
       - name: Setup
