@@ -61,7 +61,7 @@ jobs:
           echo "download_package_dir=${download_package_dir}" >> "$GITHUB_OUTPUT"
 
           wget https://downloads.openwrt.org/${artifact_release_rel}/.targets.json -O .targets.json
-          python3 -B .github/workflows/scripts/openwrt-get_targets.py -t all | while read v;do echo "$v" >> "$GITHUB_OUTPUT"; done
+          python3 -B .github/workflows/scripts/openwrt-get_targets.py | while read v;do echo "$v" >> "$GITHUB_OUTPUT"; done
   
   build:
     name: Build ${{ matrix.arch }}
@@ -96,19 +96,6 @@ jobs:
           PACKAGES="${PACKAGES:-luci-app-attendedsysupgrade}"
           EXTRA_FEEDS=
           
-          if [[ "${{ inputs.packages }}" == *luci-app-ssr-plus* ]];then
-            EXTRA_FEEDS+="src-git|helloworld|https://github.com/fw876/helloworld.git "
-          fi
-
-          if [[ "${{ inputs.packages }}" == *passwall-packages-* ]];then
-            PACKAGES=$(echo '${{ inputs.packages }}' | sed -e 's|passwall-packages-||')
-            EXTRA_FEEDS+="src-git|passwall_packages|https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git "
-          fi
-
-          if [[ "${{ inputs.packages }}" == *luci-app-passwall* ]]; then
-            EXTRA_FEEDS+="src-git|passwall_packages|https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git src-git|passwall|https://github.com/Openwrt-Passwall/openwrt-passwall.git src-git|passwall2|https://github.com/Openwrt-Passwall/openwrt-passwall2.git "
-          fi
-
           if [[ "${{ needs.setup.outputs.branch }}" =~ openwrt-* ]] && \
             (
               [[ "${{ inputs.packages }}" == *luci-app-ssr-plus* ]] || 
@@ -116,16 +103,40 @@ jobs:
               [[ "${{ inputs.packages }}" == *luci-app-passwall* ]]
             ); then
             echo "NO_DEFAULT_FEEDS=y" >> $GITHUB_ENV
-            EXTRA_FEEDS+="src-git-full|base|https://github.com/openwrt/openwrt.git;${{ needs.setup.outputs.branch }} "
-            EXTRA_FEEDS+="$(wget -q -O - https://raw.githubusercontent.com/openwrt/openwrt/refs/heads/${{ needs.setup.outputs.branch }}/feeds.conf.default | sed -e 's|\(packages.git\)\(.*\)|\1|' -e 's,https://git.openwrt.org/feed/,https://github.com/openwrt/,' -e 's,https://git.openwrt.org/openwrt/,https://github.com/openwrt/,' -e 's,https://git.openwrt.org/project/,https://github.com/openwrt/,' | tr ' ' '|' | xargs) "
+            EXTRA_FEEDS+="src-git|--root=package|base|https://github.com/openwrt/openwrt.git;main "
+            EXTRA_FEEDS+="$(wget -q -O - https://raw.githubusercontent.com/openwrt/openwrt/refs/heads/main/feeds.conf.default | tr ' ' '|' | xargs) "
           fi
+          
+          if [[ "${{ inputs.packages }}" == *luci-app-ssr-plus* ]];then
+            EXTRA_FEEDS+="src-git|helloworld|https://github.com/fw876/helloworld.git "
+          fi
+
+          if [[ "${{ inputs.packages }}" == *passwall-packages-* ]];then
+            PACKAGES=$(echo '${{ inputs.packages }}' | sed -e 's|passwall-packages-||g')
+            EXTRA_FEEDS+="src-git|passwall_packages|https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git "
+          fi
+
+          if [[ "${{ inputs.packages }}" == *luci-app-passwall* ]]; then
+            EXTRA_FEEDS+="src-git|passwall_packages|https://github.com/Openwrt-Passwall/openwrt-passwall-packages.git src-git|passwall|https://github.com/Openwrt-Passwall/openwrt-passwall.git src-git|passwall2|https://github.com/Openwrt-Passwall/openwrt-passwall2.git "
+          fi
+
+          find -name 'Makefile' -type f -print0 | while IFS= read -r -d '' t;do
+            sed -i \
+              -e "s|include ../../luci.mk|include $\(TOPDIR\)/feeds/luci/luci.mk|g" \
+              -e "s|include ../../packages/|include $\(TOPDIR\)/feeds/packages/|g" \
+              -e "s|include ../../lang/|include $\(TOPDIR\)/feeds/packages/lang/|g" \
+              $t
+              if [ "${{ inputs.debug }}" = "true" ];then
+                cat $t
+              fi
+          done
 
           echo "Building $PACKAGES"
           echo "PACKAGES=$PACKAGES" >> $GITHUB_ENV
           echo "EXTRA_FEEDS=$EXTRA_FEEDS" >> $GITHUB_ENV
 
       - name: Build
-        uses: openwrt/gh-action-sdk@v10
+        uses: openwrt/gh-action-sdk@v11
         env:
           ARCH: ${{ matrix.arch }}-${{ needs.setup.outputs.branch }}
           FEEDNAME: packages_ci
@@ -173,7 +184,7 @@ jobs:
     container:
       image: openwrt/sdk:x86-64-main
       volumes:
-        - openwrt-share:/data/
+        - openwrt-archive:/data/
       options: --user root --privileged --pull always
     steps:
       - name: Setup
