@@ -211,10 +211,9 @@ jobs:
         working-directory: /builder
         run: |
           cat feeds.conf.default
-          [ -f "feeds.conf.default.bak" ] || cp -rv feeds.conf.default feeds.conf.default.bak
           sed -e 's|https://git.openwrt.org/\(.*\)/|${{ inputs.origin }}/openwrt/|g' \
-              -e 's|https://github.com/openwrt/|${{ inputs.origin }}/openwrt/|g' feeds.conf.default.bak > feeds.conf.default
-          cat feeds.conf.default
+              -e 's|https://github.com/openwrt/|${{ inputs.origin }}/openwrt/|g' feeds.conf.default > feeds.conf
+          cat feeds.conf
 
       - name: Update & Install feeds
         shell: su buildbot -c "bash {0}"
@@ -327,15 +326,8 @@ jobs:
 
       - name: Generate version
         shell: su buildbot -c "bash {0}"
-        if: always()
         run: |
-          wget https://downloads.openwrt.org/index.html -O ${{ needs.setup.outputs.download_dir }}/index.html
-
           (cd ${{ needs.setup.outputs.download_dir }}/releases && ls | grep "^[0-9]" | sort -V -r | awk -F. '{count[$1"."$2]++; if(count[$1"."$2] > 2) print}' | xargs -r rm -rfv)
-
-          for t in $(ls ${{ needs.setup.outputs.download_dir }}/releases/ | grep "^[0-9]");do
-            sed -i -e "s|//archive.openwrt.org/\(releases/${t}\)|\1|" ${{ needs.setup.outputs.download_dir }}/index.html
-          done
           
           wget -nv https://downloads.openwrt.org/${{ needs.setup.outputs.artifact_release_rel }}/.overview.json -O .overview.json
           wget -nv https://downloads.openwrt.org/${{ needs.setup.outputs.artifact_release_rel }}/.targets.json -O .targets.json
