@@ -211,10 +211,9 @@ jobs:
         working-directory: /builder
         run: |
           cat feeds.conf.default
-          [ -f "feeds.conf.default.bak" ] || cp -rv feeds.conf.default feeds.conf.default.bak
           sed -e 's|https://git.openwrt.org/\(.*\)/|${{ inputs.origin }}/openwrt/|g' \
-              -e 's|https://github.com/openwrt/|${{ inputs.origin }}/openwrt/|g' feeds.conf.default.bak > feeds.conf.default
-          cat feeds.conf.default
+              -e 's|https://github.com/openwrt/|${{ inputs.origin }}/openwrt/|g' feeds.conf.default > feeds.conf
+          cat feeds.conf
 
       - name: Update & Install feeds
         shell: su buildbot -c "bash {0}"
